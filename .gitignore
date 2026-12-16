@@ -1,2 +1,7 @@
 .ipynb_checkpoints/
 __pycache__/
+*.pyc
+.venv/
+models/
+reports/customer_segments.csv
+.DS_Store
