@@ -1,62 +1,71 @@
 # Customer segmentation with RFM and K-means
 
-I grouped the customers of a UK online shop by how they buy, using three numbers per customer (Recency, Frequency, Monetary) and K-means clustering.
+🇫🇷 [Version française](README.fr.md)
 
-This was my final project for the **Data Science with Python** unit (SQA, SCQF level 8) of my Diploma in Computing and IT, 2025.
+**Question:** can the customers of a UK online gift shop be split into groups that a marketing team could act on, using only their purchase history?
 
-## The data
+**Answer:** yes. Four segments emerge from three numbers per customer (Recency, Frequency, Monetary). The most striking result: **16% of customers (the "Champions") generate 65% of revenue**, while 38% of customers have not bought for about six months.
 
-The **Online Retail** dataset from the UCI Machine Learning Repository: 541,909 transaction lines from a UK-based online gift shop, December 2010 to December 2011. Each line has an invoice number, product, quantity, date, unit price, customer ID and country. The file is in this repo as `online-retails.xlsx`.
+Final project for the *Data Science with Python* unit (SQA, SCQF level 8), Diploma in Computing and IT, 2025. Refactored in 2026 into a reusable package.
 
-## What I did
+## Results (4,338 customers)
 
-All the work is in `online-retails.ipynb`.
+| Segment | Customers | Share | Median recency | Median orders | Median spend | Share of revenue |
+|---|---|---|---|---|---|---|
+| **Champions** | 699 | 16% | 8 days | 10 | £3,750 | **65%** |
+| **At risk** | 1,178 | 27% | 54 days | 4 | £1,352 | 24% |
+| **Promising** | 826 | 19% | 16 days | 2 | £480 | 5% |
+| **Lost** | 1,635 | 38% | 173 days | 1 | £297 | 6% |
 
-1. **Cleaning.** About 25% of lines had no customer ID, so I removed them (a segment needs a customer). I also removed 5,225 duplicate lines and 40 lines with a unit price of zero. That left 401,564 lines from 4,371 customers in 37 countries.
-2. **Exploring.** Price and quantity distributions, monthly sales, top countries and products by revenue, and a heatmap of sales by hour and day of the week.
-3. **RFM features.** For each customer:
-   - **Recency:** days since their last purchase (counted from the last date in the data)
-   - **Frequency:** number of different invoices
-   - **Monetary:** total spend (quantity × unit price)
-4. **Outliers.** I removed customers outside 1.5 × IQR on any RFM value, which kept 3,681 of the 4,371 customers. I did this so that a few very large buyers would not dominate the clusters.
-5. **Scaling and clustering.** I standardised the three values and ran K-means for k = 1 to 10. I chose k = 3 from the elbow plot, and the silhouette score agrees (0.44 for k = 2, **0.45 for k = 3**, 0.41 for k = 4).
-6. **Checking the clusters.** Silhouette score, Davies-Bouldin index and Calinski-Harabasz score, plus scatter, pair, 3D and PCA plots.
-7. **New customers.** A short example that scales a new customer's RFM values and predicts their segment.
+Suggested actions: protect Champions (early access, no discounts needed); win back At-risk customers before they drift to Lost; nudge Promising customers into a second and third order.
 
-## Results
-
-| Segment | Customers | Avg. recency | Avg. orders | Avg. spend |
-|---|---|---|---|---|
-| **Loyal, high value** | 849 | 37 days | 7 | £1,918 |
-| **Recent, occasional** | 1,910 | 48 days | 2 | £550 |
-| **Inactive** | 922 | 229 days | 2 | £386 |
-
-Cluster quality (k = 3): silhouette **0.451**, Davies-Bouldin **0.786**, Calinski-Harabasz **3,812**.
-
-What this means for the shop, in plain terms: about a quarter of customers buy often and spend the most, so they are worth keeping happy. The largest group bought recently but only once or twice, so they are the best target for a "come back" offer. The inactive group has not bought for more than seven months.
-
-![Elbow method](figures/elbow.png)
 ![Segments](figures/segments.png)
-![Average RFM per segment](figures/profiles.png)
+![Segment profiles](figures/profiles.png)
 
-## Limits and what I would improve
+### Honest note on cluster quality
 
-- **Returns are mixed in.** Cancelled invoices (quantities below zero) stay in the data, so Monetary is net spend and a few customers have a negative total. Next time I would handle returns separately.
-- **Outlier removal drops the biggest customers.** It makes the clusters cleaner, but those customers matter most to a real shop. I would keep them and use a log scale instead, or treat them as their own group.
-- **The new-customer example is not consistent.** It refits the model on all customers, including the outliers, instead of reusing the trained model. I would save the scaler and model once and reuse them.
-- **K-means assumes round clusters.** Comparing it with other methods (for example a Gaussian mixture) would be a good next step.
+Silhouette = **0.34**, Davies-Bouldin = 1.01, bootstrap stability (ARI) = 0.86. Real RFM data is a continuum, not a set of separated blobs, so a silhouette near 0.3 to 0.4 is normal. An earlier version of this project reported 0.45, but it got that by deleting 15% of customers (the biggest ones) as "outliers". The current version keeps everyone, which is why the number is lower but the result is more useful. Details in [reports/methodology.md](reports/methodology.md).
+
+## What changed from v1, and why
+
+| v1 | Now | Why |
+|---|---|---|
+| Removed customers beyond 1.5 × IQR on R, F or M (4,371 → 3,681) | `log1p` transform, keep everyone | The deleted customers are the most valuable ones; a segmentation that ignores them is misleading |
+| k = 3 picked from elbow | k = 4, chosen using silhouette **and** bootstrap stability **and** usefulness | Silhouette alone says k = 2 (active/inactive), too coarse to act on |
+| Clusters called 0, 1, 2 | Named from their RFM profile, with revenue share | Gives the reader the conclusion directly |
+| New-customer example refit the model | One saved scikit-learn `Pipeline` (log → scale → K-means) | No train/serve mismatch |
+| Everything in a 7 MB notebook | `src/` package + `scripts/run_pipeline.py` + thin notebook | Reproducible, readable, testable |
+| Cancelled-invoice handling unclear | Cancellations removed explicitly and counted | See cleaning log below |
+
+## Data
+
+[UCI Online Retail](https://archive.ics.uci.edu/dataset/352/online+retail) (Chen, 2015): 541,909 transaction lines, UK gift retailer, 1 Dec 2010 to 9 Dec 2011. Source and licence note in [data/README.md](data/README.md).
+
+Cleaning (counts printed by the pipeline): 135,080 lines without a customer ID, 5,225 duplicates, 8,872 cancellations and 40 non-positive quantity or price lines removed → 392,692 lines, 4,338 customers.
+
+## Repository layout
+
+```
+├── data/raw/online_retail.xlsx      input data
+├── src/customer_segmentation/       data.py, rfm.py, model.py, plots.py
+├── scripts/run_pipeline.py          one command regenerates everything
+├── notebooks/customer_segmentation.ipynb   walkthrough
+├── reports/                         methodology.md, k_scan.csv, segment_profile.csv, metrics.json
+├── figures/                         generated plots
+└── requirements.txt
+```
 
 ## Run it
 
-```bash
+```powershell
 pip install -r requirements.txt
-jupyter notebook online-retails.ipynb
+python scripts/run_pipeline.py        # add --k 3 or --k 5 to try other values
 ```
 
-The figures in `figures/` were generated from the same steps as the notebook.
+## Limitations and next steps
 
-## Tools
-
-Python, pandas, NumPy, scikit-learn (StandardScaler, KMeans, PCA, clustering metrics), Matplotlib, seaborn.
-
-Course practice notebooks from the same unit: [data-science-with-python](https://github.com/suwasghale/data-science-with-python)
+- **No ground truth.** Segments are validated by internal metrics and stability, not by business outcomes. A real test would be a campaign A/B test.
+- **One year of data**, one shop, mostly wholesale-style gift buyers. Results may not transfer.
+- **Returns are excluded**, not netted off, so Monetary is gross spend.
+- **K-means assumes roughly spherical clusters.** A Gaussian mixture is a natural comparison.
+- Next: add average basket value and customer tenure as features; add unit tests for `clean_transactions` and `name_segments`.
